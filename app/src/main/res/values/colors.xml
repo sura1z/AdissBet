@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand_emerald">#FF1B5E4B</color>
+    <color name="brand_emerald_dark">#FF195A44</color>
+    <color name="brand_terracotta">#FFC8643B</color>
+    <color name="brand_alabaster">#FFFAF8F4</color>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+</resources>

@@ -1,0 +1,175 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTimestamp(value) {
+      return value is timestamp && value <= request.time;
+    }
+
+    // --- ENTITY VALIDATION BLUEPRINTS ---
+    function isValidUserProfile(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 80 &&
+             data.phoneNumber is string && data.phoneNumber.size() <= 25 &&
+             data.preferredRole in ['SEEKER', 'LISTER', 'BOTH'] &&
+             data.defaultSubCity is string && data.defaultSubCity.size() <= 60 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidProperty(data) {
+      return data.ownerId is string &&
+             data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 80 &&
+             data.ownerPhone is string && data.ownerPhone.size() >= 6 && data.ownerPhone.size() <= 25 &&
+             (!('ownerEmail' in data) || (data.ownerEmail is string && data.ownerEmail.size() <= 120)) &&
+             data.title is string && data.title.size() >= 3 && data.title.size() <= 100 &&
+             data.description is string && data.description.size() >= 10 && data.description.size() <= 1500 &&
+             data.purpose in ['RENT', 'SALE'] &&
+             data.propertyType in ['APARTMENT', 'HOUSE', 'CONDOMINIUM', 'VILLA', 'STUDIO', 'OFFICE', 'SHOP', 'LAND'] &&
+             data.subCity is string && data.subCity.size() >= 2 && data.subCity.size() <= 60 &&
+             data.neighborhood is string && data.neighborhood.size() >= 2 && data.neighborhood.size() <= 80 &&
+             data.address is string && data.address.size() >= 3 && data.address.size() <= 160 &&
+             data.priceEtb is int && data.priceEtb > 0 && data.priceEtb <= 10000000000 &&
+             data.bedrooms is int && data.bedrooms >= 0 && data.bedrooms <= 30 &&
+             data.bathrooms is int && data.bathrooms >= 0 && data.bathrooms <= 30 &&
+             data.areaSqm is int && data.areaSqm >= 0 && data.areaSqm <= 100000 &&
+             data.furnished is bool &&
+             data.parkingAvailable is bool &&
+             data.listingStatus in ['active', 'rented', 'sold'] &&
+             data.photos is list && data.photos.size() <= 3 &&
+             (data.photos.size() == 0 || (data.photos[0] is string && data.photos[0].size() <= 220000)) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidSavedProperty(data) {
+      return data.propertyId is string && isValidId(data.propertyId) &&
+             (!('titleSnapshot' in data) || (data.titleSnapshot is string && data.titleSnapshot.size() <= 100)) &&
+             (!('priceEtbSnapshot' in data) || (data.priceEtbSnapshot is int && data.priceEtbSnapshot >= 0 && data.priceEtbSnapshot <= 10000000000)) &&
+             (!('subCitySnapshot' in data) || (data.subCitySnapshot is string && data.subCitySnapshot.size() <= 60)) &&
+             (!('purposeSnapshot' in data) || (data.purposeSnapshot in ['RENT', 'SALE'])) &&
+             data.createdAt is timestamp;
+    }
+
+    // --- PRIVATE USER PROFILES ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if isOwner(userId);
+
+      allow create: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().keys().hasAll(['userId', 'fullName', 'phoneNumber', 'preferredRole', 'defaultSubCity', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'fullName', 'phoneNumber', 'preferredRole', 'defaultSubCity', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming()) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phoneNumber', 'preferredRole', 'defaultSubCity', 'updatedAt']);
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      // --- PRIVATE SAVED PROPERTIES SUBCOLLECTION ---
+      match /saved/{propertyId} {
+        allow get: if isValidId(userId) && isValidId(propertyId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isValidId(userId) &&
+                         isValidId(propertyId) &&
+                         isOwner(userId) &&
+                         incoming().propertyId == propertyId &&
+                         incoming().keys().hasAll(['propertyId', 'createdAt']) &&
+                         incoming().keys().hasOnly(['propertyId', 'titleSnapshot', 'priceEtbSnapshot', 'subCitySnapshot', 'purposeSnapshot', 'createdAt']) &&
+                         isValidSavedProperty(incoming()) &&
+                         isValidTimestamp(incoming().createdAt);
+
+        allow delete: if isValidId(userId) && isValidId(propertyId) && isOwner(userId);
+      }
+    }
+
+    // --- ADDIS ABABA PROPERTY LISTINGS ---
+    match /properties/{propertyId} {
+      // Any authenticated user can view active listings; owners can always view their own (even rented/sold)
+      allow get: if isSignedIn() &&
+                    isValidId(propertyId) &&
+                    (existing().listingStatus == 'active' || existing().ownerId == request.auth.uid);
+
+      // Rules are not filters: browse query filters listingStatus == 'active'; owner query filters ownerId == uid
+      allow list: if isSignedIn() &&
+                     (existing().listingStatus == 'active' || existing().ownerId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(propertyId) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'ownerId', 'ownerName', 'ownerPhone', 'title', 'description',
+                         'purpose', 'propertyType', 'subCity', 'neighborhood', 'address',
+                         'priceEtb', 'bedrooms', 'bathrooms', 'areaSqm', 'furnished',
+                         'parkingAvailable', 'listingStatus', 'photos', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'ownerId', 'ownerName', 'ownerPhone', 'ownerEmail', 'title', 'description',
+                         'purpose', 'propertyType', 'subCity', 'neighborhood', 'address',
+                         'priceEtb', 'bedrooms', 'bathrooms', 'areaSqm', 'furnished',
+                         'parkingAvailable', 'listingStatus', 'photos', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidProperty(incoming()) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+
+      // Action-based owner updates (edit details or update availability status)
+      allow update: if isSignedIn() &&
+                       isValidId(propertyId) &&
+                       isValidProperty(incoming()) &&
+                       existing().ownerId == request.auth.uid &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) && (
+                         incoming().diff(existing()).affectedKeys().hasOnly(['listingStatus', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'ownerName', 'ownerPhone', 'ownerEmail', 'title', 'description',
+                           'purpose', 'propertyType', 'subCity', 'neighborhood', 'address',
+                           'priceEtb', 'bedrooms', 'bathrooms', 'areaSqm', 'furnished',
+                           'parkingAvailable', 'listingStatus', 'photos', 'updatedAt'
+                         ])
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(propertyId) &&
+                       existing().ownerId == request.auth.uid;
+    }
+  }
+}

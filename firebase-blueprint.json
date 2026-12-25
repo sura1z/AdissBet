@@ -1,0 +1,209 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private profile for an AddisBet user (property seeker or landlord/seller), storing default contact details.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the profile owner."
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Display name shown on new property listings."
+        },
+        "phoneNumber": {
+          "type": "string",
+          "description": "Preferred Ethiopian contact phone number (+251...) for direct call or SMS."
+        },
+        "preferredRole": {
+          "type": "string",
+          "enum": ["SEEKER", "LISTER", "BOTH"],
+          "description": "Primary role selected by the user."
+        },
+        "defaultSubCity": {
+          "type": "string",
+          "description": "Default Addis Ababa sub-city filter or listing location."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "fullName", "phoneNumber", "preferredRole", "defaultSubCity", "createdAt", "updatedAt"]
+    },
+    "Property": {
+      "title": "Property",
+      "description": "A property listing for rent or sale in Addis Ababa.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the landlord or seller who created the listing."
+        },
+        "ownerName": {
+          "type": "string",
+          "description": "Contact name of the owner or agent."
+        },
+        "ownerPhone": {
+          "type": "string",
+          "description": "Public listing contact phone number so seekers can call or message the owner directly."
+        },
+        "ownerEmail": {
+          "type": "string",
+          "description": "Optional public listing contact email."
+        },
+        "title": {
+          "type": "string",
+          "description": "Short property headline."
+        },
+        "description": {
+          "type": "string",
+          "description": "Detailed description of amenities, access, floor, and terms."
+        },
+        "purpose": {
+          "type": "string",
+          "enum": ["RENT", "SALE"],
+          "description": "Whether the property is listed for rent or sale."
+        },
+        "propertyType": {
+          "type": "string",
+          "enum": ["APARTMENT", "HOUSE", "CONDOMINIUM", "VILLA", "STUDIO", "OFFICE", "SHOP", "LAND"],
+          "description": "Category of the property."
+        },
+        "subCity": {
+          "type": "string",
+          "description": "Addis Ababa sub-city name."
+        },
+        "neighborhood": {
+          "type": "string",
+          "description": "Local area or landmark name within the sub-city."
+        },
+        "address": {
+          "type": "string",
+          "description": "Street or building address details."
+        },
+        "priceEtb": {
+          "type": "integer",
+          "description": "Price in Ethiopian Birr (monthly for rent, total for sale)."
+        },
+        "bedrooms": {
+          "type": "integer",
+          "description": "Number of bedrooms."
+        },
+        "bathrooms": {
+          "type": "integer",
+          "description": "Number of bathrooms."
+        },
+        "areaSqm": {
+          "type": "integer",
+          "description": "Floor or land area in square meters."
+        },
+        "furnished": {
+          "type": "boolean",
+          "description": "Whether the property is furnished."
+        },
+        "parkingAvailable": {
+          "type": "boolean",
+          "description": "Whether parking space is available."
+        },
+        "listingStatus": {
+          "type": "string",
+          "enum": ["active", "rented", "sold"],
+          "description": "Current availability status of the listing."
+        },
+        "photos": {
+          "type": "array",
+          "description": "Up to 3 compressed Base64 JPEG photo strings."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server creation timestamp via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "ownerId",
+        "ownerName",
+        "ownerPhone",
+        "title",
+        "description",
+        "purpose",
+        "propertyType",
+        "subCity",
+        "neighborhood",
+        "address",
+        "priceEtb",
+        "bedrooms",
+        "bathrooms",
+        "areaSqm",
+        "furnished",
+        "parkingAvailable",
+        "listingStatus",
+        "photos",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavedProperty": {
+      "title": "SavedProperty",
+      "description": "A user-bookmarked property reference stored under the user's private subcollection.",
+      "type": "object",
+      "properties": {
+        "propertyId": {
+          "type": "string",
+          "description": "Document ID of the saved property listing."
+        },
+        "titleSnapshot": {
+          "type": "string",
+          "description": "Cached property title for resilient display."
+        },
+        "priceEtbSnapshot": {
+          "type": "integer",
+          "description": "Cached ETB price snapshot."
+        },
+        "subCitySnapshot": {
+          "type": "string",
+          "description": "Cached sub-city snapshot."
+        },
+        "purposeSnapshot": {
+          "type": "string",
+          "enum": ["RENT", "SALE"],
+          "description": "Cached purpose snapshot."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the property was bookmarked."
+        }
+      },
+      "required": ["propertyId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile documents isolated per authenticated owner."
+    },
+    "/users/{userId}/saved/{propertyId}": {
+      "schema": { "$ref": "#/entities/SavedProperty" },
+      "description": "Private saved/bookmarked properties scoped to the owning user."
+    },
+    "/properties/{propertyId}": {
+      "schema": { "$ref": "#/entities/Property" },
+      "description": "Marketplace property listings in Addis Ababa readable when active and writable only by the listing owner."
+    }
+  }
+}
